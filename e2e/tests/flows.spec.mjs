@@ -195,6 +195,7 @@ test("доступность: axe без serious и critical на всех эк�
   await orderRecommended(page);
   await expectAccessible(page, "заказ");
   await checkout(page);
+  await expect(dialog(page)).toBeVisible();  // окно появляется после ответа сервера — проверяем его, а не момент до него
   await expectAccessible(page, "окно подтверждения");
   await page.keyboard.press("Escape");
   await openTab(page, "Журнал");
@@ -211,6 +212,7 @@ test("тёмная тема: axe без serious и critical", async ({ page }) =
   await expectAccessible(page, "ответ агента, тёмная тема");
   await orderRecommended(page);
   await checkout(page);
+  await expect(dialog(page)).toBeVisible();  // окно появляется после ответа сервера — проверяем его, а не момент до него
   await expectAccessible(page, "окно подтверждения, тёмная тема");
   await page.keyboard.press("Escape");
   await openTab(page, "Sandbox");
