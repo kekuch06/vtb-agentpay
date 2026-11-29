@@ -91,6 +91,11 @@ jobs:
         run: cd e2e && npm audit --audit-level=moderate
       - name: Сквозной сценарий в браузере
         run: cd e2e && E2E_BASE_URL=http://localhost:8080 npm run smoke
+      - name: Статические файлы демонстрационного стенда
+        shell: bash
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8080/robots.txt | grep -Fx 'Disallow: /'
+          curl --fail --silent --show-error http://127.0.0.1:8080/favicon.svg | grep -q '<svg'
       - name: Сценарии на телефоне и компьютере, атаки sandbox, доступность (axe)
         run: cd e2e && E2E_BASE_URL=http://localhost:8080 npx playwright test
       - name: Lighthouse, мобильный профиль (Performance, Accessibility, Best Practices ≥ 90)
