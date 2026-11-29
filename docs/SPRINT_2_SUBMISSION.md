@@ -7,7 +7,8 @@
 | Поле формы | Материал |
 |---|---|
 | Презентация | [Презентация проекта и шесть критериев второго спринта, PPTX](submission/AgentPay_Sprint2.pptx) |
-| Демо | [Сквозной сценарий, проверка цены и покупка со скидкой, MP4](submission/AgentPay_Sprint2_Demo.mp4) |
+| Демо | [Полное видео, MP4](submission/AgentPay_Sprint2_Demo.mp4) · [новые механики на телефоне, MP4](submission/AgentPay_Sprint2_New_Flows_phone.mp4) · [новые механики на компьютере, MP4](submission/AgentPay_Sprint2_New_Flows_desktop.mp4) |
+| Скриншоты интерфейса | [Телефон и компьютер, 12 PNG](submission/screenshots/) |
 | Исходный код | [Основная ветка проекта](https://github.com/kekuch06/vtb-agentpay) |
 | Описание проекта, рынок и пилот | [Материалы по шести критериям](SPRINT_2.md) · [экономика и оценка рынка](SPRINT_2_ECONOMICS.md) |
 | Источники товаров и коммерческий пилот | [План подключения магазина и проверки конверсии](COMMERCE_PILOT.md) |
@@ -16,6 +17,19 @@
 | Подтверждение проверок | [CI с PostgreSQL и браузерными сценариями](https://github.com/kekuch06/vtb-agentpay/actions/runs/46285036886) · [прогоны Qwen и T-lite](../backend/eval/SUMMARY.md) |
 
 Организатор принимает видео работы MVP. Для полей «Презентация» и «Артефакты аналитики» в кабинете используются ссылки на Яндекс Диск или Облако Mail с доступом экспертам. GitHub хранит исходный код и версию пакета. [Формат загрузки](https://fintechacademy.ru/task-1#:~:text=Формат%20загрузки%20решения)
+
+## Новые механики в демо
+
+В коротких роликах показана покупка из синтетического каталога. В карточке видны свежая выгрузка продавца и автоматическая скидка 300 ₽. Клиент подтверждает тестовую оплату 14 680 ₽, получает номер и статус заказа. После исполнения ВТБ начисляется 283,80 ₽, а полный возврат обнуляет начисление. Во втором заказе продавец меняет цену и сервер останавливает оплату.
+
+| Кадр | Телефон | Компьютер |
+|---|---|---|
+| 01. Предложение из выгрузки со скидкой | [PNG](submission/screenshots/390-01-feed-and-discount.png) | [PNG](submission/screenshots/1280-01-feed-and-discount.png) |
+| 02. Цена, скидка, доставка и комиссия клиента | [PNG](submission/screenshots/390-02-order-total.png) | [PNG](submission/screenshots/1280-02-order-total.png) |
+| 03. Номер и статус заказа | [PNG](submission/screenshots/390-03-accepted-order.png) | [PNG](submission/screenshots/1280-03-accepted-order.png) |
+| 04. Вознаграждение после исполнения | [PNG](submission/screenshots/390-04-commission.png) | [PNG](submission/screenshots/1280-04-commission.png) |
+| 05. Обнуление вознаграждения при возврате | [PNG](submission/screenshots/390-05-return.png) | [PNG](submission/screenshots/1280-05-return.png) |
+| 06. Отказ после изменения цены | [PNG](submission/screenshots/390-06-price-changed.png) | [PNG](submission/screenshots/1280-06-price-changed.png) |
 
 ## Описание проекта
 
