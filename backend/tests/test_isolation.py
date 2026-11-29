@@ -83,7 +83,11 @@ def test_get_order_is_owner_scoped(client):
     t = client.post("/api/tasks", json={"text": "Найди SSD Samsung 2 ТБ с гарантией и доставкой до пятницы"}).json()
     o = client.post("/api/orders", json={"task_id": t["task_id"], "offer_id": t["recommended_offer_id"]}).json()["order"]
     assert client.get(f"/api/orders/{o['order_id']}").json()["order"]["status"] == "draft"
-    client.post(f"/api/orders/{o['order_id']}/checkout")
+    ch = client.post(f"/api/orders/{o['order_id']}/checkout").json()["challenge"]
     assert client.get(f"/api/orders/{o['order_id']}").json()["order"]["status"] == "awaiting_confirmation"
+    paid = client.post(f"/api/orders/{o['order_id']}/confirm",
+                       json={"challenge_id": ch["challenge_id"], "code": code_for(client, ch)})
+    assert paid.status_code == 200
+    assert client.get(f"/api/orders/{o['order_id']}").json()["payment"] == paid.json()["payment"]
     assert TestClient(app).get(f"/api/orders/{o['order_id']}").status_code == 404
     assert client.get("/api/orders/ord_nope").status_code == 404
