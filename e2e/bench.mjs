@@ -11,6 +11,7 @@ async function task() {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`Поручение: HTTP ${response.status}`);
