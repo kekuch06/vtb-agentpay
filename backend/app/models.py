@@ -46,6 +46,7 @@ class Offer(BaseModel):
     warranty_months: int = Field(ge=0, le=1200)
     in_stock: bool
     description: str = Field(default="", max_length=4000)
+    feed_as_of: datetime | None = None
 
     @model_validator(mode="after")
     def _total_is_price_plus_delivery(self) -> "Offer":
@@ -86,6 +87,23 @@ class Task(BaseModel):
     trace: list[TraceStep]
 
 
+class MerchantQuote(BaseModel):
+    """Зафиксированные условия тестового договора в момент оформления."""
+    goods_kop: int = Field(gt=0)
+    delivery_kop: int = Field(ge=0)
+    fee_bps: int = Field(ge=0, le=10_000)
+
+    @property
+    def fee_kop(self) -> int:
+        return (self.goods_kop * self.fee_bps + 5000) // 10_000
+
+
+class MerchantReceipt(BaseModel):
+    reference: str
+    status: Literal["accepted", "fulfilled", "returned"]
+    bank_revenue_kop: int = Field(ge=0)
+
+
 class Order(BaseModel):
     order_id: str
     task_id: str
@@ -100,6 +118,8 @@ class Order(BaseModel):
     created_at: datetime
     expires_at: datetime
     order_hash: str
+    quote: MerchantQuote | None = None
+    merchant_receipt: MerchantReceipt | None = None
     # Счётчики на заказ, а не на код: новый код не обнуляет число неверных попыток.
     code_attempts: int = 0
     challenges_issued: int = 0

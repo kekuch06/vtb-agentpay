@@ -45,7 +45,7 @@ def test_app_role_cannot_rewrite_audit(client, monkeypatch):
         con = db.raw_connect(app_url)
         try:
             for stmt in ["UPDATE audit SET data = '{}'", "DELETE FROM audit", "TRUNCATE audit",
-                         "DROP TRIGGER audit_no_update ON audit", "ALTER TABLE audit DISABLE TRIGGER ALL"]:
+                         "UPDATE partner_feeds SET skus = '[]'", "DROP TRIGGER audit_no_update ON audit", "ALTER TABLE audit DISABLE TRIGGER ALL"]:
                 with pytest.raises(Exception, match="permission denied|must be owner"):
                     con.execute(stmt)
         finally:

@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from .. import store
+from .. import partner_feed, store
 from ..models import Offer
 
 DIR = Path(__file__).parent
@@ -125,11 +126,38 @@ def _komplekt(it: dict, today: date) -> Offer:
 ADAPTERS = {"techmart": _techmart, "digistore": _digistore, "komplekt": _komplekt}
 
 
+def _seller_items(merchant_id: str) -> object:
+    items_key, sku_key = RAW_KEYS[merchant_id]
+    directory = os.environ.get("AGENTPAY_MERCHANT_CATALOG_DIR")
+    if not directory:
+        return _state[merchant_id].get(items_key)
+    # Оператор монтирует снимки систем продавцов read-only. При недоступном источнике выдачу снимаем.
+    try:
+        with (Path(directory) / f"{merchant_id}.json").open("rb") as stream:
+            payload = stream.read(partner_feed.MAX_BYTES + 1)
+        if len(payload) > partner_feed.MAX_BYTES:
+            return []
+        source = json.loads(payload)
+        stamp = datetime.fromisoformat(source["as_of"])
+        now = datetime.now(timezone.utc)
+        if source["merchant_id"] != merchant_id or not now - partner_feed.MAX_AGE < stamp <= now:
+            return []
+        rows = source[items_key]
+        if not isinstance(rows, list):
+            return []
+        ids = [r[sku_key] for r in rows if isinstance(r, dict) and isinstance(r.get(sku_key), str)]
+        if len(ids) != len(set(ids)):
+            return []
+        return rows
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return []
+
+
 def _items(merchant_id: str, owner: str | None) -> object:
     """Сырые карточки продавца для клиента: общий тестовый каталог плюс сценарии sandbox этого клиента поверх копии.
     Сценарий одного клиента не меняет каталог другим."""
-    items_key, sku_key = RAW_KEYS[merchant_id]
-    raw = _state[merchant_id].get(items_key)
+    _, sku_key = RAW_KEYS[merchant_id]
+    raw = _seller_items(merchant_id)
     events = [e for e in store.sandbox_events(owner) if e[1].split(":", 1)[0] == merchant_id]
     if not events or not isinstance(raw, list):
         return raw
@@ -150,9 +178,23 @@ def scan(merchant_id: str, today: date, owner: str | None = None) -> tuple[list[
     for it in raw if isinstance(raw, list) else []:
         try:
             offers.append(ADAPTERS[merchant_id](it, today))
-        except (KeyError, TypeError, ValueError, AttributeError):  # ValidationError — подкласс ValueError
+        except (KeyError, TypeError, ValueError, OverflowError, AttributeError):  # ValidationError — подкласс ValueError
             broken += 1
     return offers, broken
+
+
+def discover(merchant_id: str, today: date, owner: str | None = None) -> tuple[list[Offer], int]:
+    if not MERCHANTS[merchant_id]["allowed"]:
+        return [], 0
+    offers, broken = scan(merchant_id, today, owner)
+    stamp, selected = partner_feed.selection(merchant_id)
+    if stamp is None:
+        return offers, broken
+    # Сопоставляем артикул в каталоге конкретного продавца. Условия поставки берём у самого продавца.
+    matched = [offer for offer in offers if offer.sku in selected]
+    for offer in matched:
+        offer.feed_as_of = datetime.fromisoformat(stamp)
+    return matched, broken
 
 
 def search(merchant_id: str, today: date, owner: str | None = None) -> list[Offer]:
@@ -177,8 +219,9 @@ def _find_raw(offer_id: str) -> dict | None:
     merchant_id, _, sku = offer_id.partition(":")
     if merchant_id not in RAW_KEYS or not sku:
         return None
-    items, key = RAW_KEYS[merchant_id]
-    return next((it for it in _state[merchant_id][items] if isinstance(it, dict) and it.get(key) == sku), None)
+    _, key = RAW_KEYS[merchant_id]
+    rows = _seller_items(merchant_id)
+    return next((it for it in (rows if isinstance(rows, list) else []) if isinstance(it, dict) and it.get(key) == sku), None)
 
 
 def check_scenario(name: str, offer_id: str) -> str:

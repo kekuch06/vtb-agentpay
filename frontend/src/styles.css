@@ -428,6 +428,8 @@ small { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--m
 .tile.wide small { color: var(--muted); }
 .tile.wide .tile-icon { top: 50%; bottom: auto; transform: translateY(-50%); }
 .limit { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); background: var(--surface-2); border-radius: var(--r-lg); padding: var(--s-3) var(--s-4); }
+.settlement { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-lg); background: var(--surface-2); }
+.settlement button { justify-self: start; max-width: 100%; }
 .limit label { font-weight: 550; }
 .limit select {
   min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong);

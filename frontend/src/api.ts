@@ -1,7 +1,7 @@
 export type Check = { name: string; passed: boolean; detail: string };
 export type Offer = {
   offer_id: string; merchant_id: string; merchant_name: string; sku: string; title: string; brand: string;
-  category: string; capacity_gb: number | null; price_kop: number; delivery_kop: number; total_kop: number;
+  feed_as_of?: string | null; category: string; capacity_gb: number | null; price_kop: number; delivery_kop: number; total_kop: number;
   delivery_date: string; warranty_months: number; in_stock: boolean; description: string;
 };
 export type CheckedOffer = { offer: Offer; checks: Check[]; passed: boolean; score: number | null };
@@ -17,6 +17,8 @@ export type Task = {
 export type OrderStatus = "draft" | "awaiting_confirmation" | "paid" | "rejected" | "expired";
 export type Order = {
   order_id: string; task_id: string; offer_id: string; merchant_id: string; merchant_name: string;
+  quote?: { goods_kop: number; delivery_kop: number; fee_bps: number } | null;
+  merchant_receipt?: { reference: string; status: "accepted" | "fulfilled" | "returned"; bank_revenue_kop: number } | null;
   payee_account: string; sku: string; title: string; amount_kop: number; status: OrderStatus; expires_at: string;
 };
 export type PolicyResult = { rule: string; passed: boolean; detail: string };
