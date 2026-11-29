@@ -95,6 +95,8 @@ jobs:
         run: cd e2e && E2E_BASE_URL=http://localhost:8080 npx playwright test
       - name: Lighthouse, мобильный профиль (Performance, Accessibility, Best Practices ≥ 90)
         run: cd e2e && E2E_BASE_URL=http://localhost:8080 npm run lighthouse
+      - name: Замер обработки поручений на стенде с PostgreSQL
+        run: node e2e/bench.mjs > "$GITHUB_STEP_SUMMARY"
       - name: Вход в закрытый демонстрационный стенд
         run: |
           demo_password=$(openssl rand -hex 16)
