@@ -68,7 +68,7 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "${AGENTPAY_PORT:-8080}:80"
+      - "${AGENTPAY_BIND_HOST:-127.0.0.1}:${AGENTPAY_PORT:-8080}:80"
     depends_on:
       backend:
         condition: service_healthy

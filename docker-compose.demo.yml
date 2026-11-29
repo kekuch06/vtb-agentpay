@@ -1,0 +1,16 @@
+# Дополнение к docker-compose.yml для закрытого демонстрационного стенда.
+services:
+  frontend:
+    volumes:
+      - type: bind
+        source: ./frontend/demo-auth.conf
+        target: /etc/nginx/agentpay-access/demo.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${AGENTPAY_DEMO_HTPASSWD:?задайте путь к файлу htpasswd вне репозитория}
+        target: /etc/nginx/agentpay-access/demo.htpasswd
+        read_only: true
+        bind:
+          create_host_path: false
