@@ -11,7 +11,8 @@ def _offer_ids(task):
     return {o["offer"]["offer_id"] for o in task["offers"]}
 
 
-@pytest.mark.parametrize("field,value", [("price_rub", -5000), ("price_rub", 0), ("price_rub", "15990"), ("warranty_months", -1)])
+@pytest.mark.parametrize("field,value", [("price_rub", -5000), ("price_rub", 0), ("price_rub", "15990"),
+                                        ("price_rub", float("inf")), ("price_rub", float("nan")), ("warranty_months", -1)])
 def test_invalid_values_excluded(client, field, value):
     catalogs._state["techmart"]["items"][0][field] = value
     t = client.post("/api/tasks", json={"text": TEXT}).json()

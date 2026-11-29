@@ -120,10 +120,12 @@ def create_order(owner: str, task: Task, offer_id: str, today: date) -> Order:
     merchant = catalogs.MERCHANTS.get(checked.offer.merchant_id)
     if merchant is None:
         raise ValueError("продавец не найден в реестре банка")
-    # Карточку запрашиваем у продавца заново: сумма заказа — актуальная цена, а не та, что видела модель.
+    # Карточку запрашиваем заново и сверяем с суммой, которую клиент видел в проверенном предложении.
     fresh = catalogs.fetch_offer(offer_id, today, owner)
     if fresh is None:
         raise ValueError("продавец больше не предлагает этот товар")
+    if fresh.total_kop != checked.offer.total_kop:
+        raise ValueError("цена предложения изменилась, повторите поручение, чтобы увидеть актуальные условия")
     now = _now()
     o = Order(
         order_id="ord_" + uuid.uuid4().hex[:10], task_id=task.task_id, offer_id=offer_id,
