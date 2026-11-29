@@ -80,12 +80,32 @@ const STATUS: Record<OrderStatus, { title: string; hint: string; icon: IconName 
 
 const LIMIT_OPTIONS = [5000, 10000, 20000, 30000, 50000];
 const isPhone = () => window.matchMedia("(max-width: 959px)").matches;
+const PURCHASE_KEY = "agentpay:purchase";
+type SavedPurchase = { taskId: string; orderId?: string };
+
+function savedPurchase(): SavedPurchase | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(PURCHASE_KEY) ?? "null");
+    if (typeof value?.taskId !== "string" || !/^task_[a-f0-9]{10}$/.test(value.taskId)) return null;
+    const orderId = typeof value.orderId === "string" && /^ord_[a-f0-9]{10}$/.test(value.orderId) ? value.orderId : undefined;
+    return { taskId: value.taskId, orderId };
+  } catch { return null; }
+}
+
+function rememberPurchase(purchase: SavedPurchase | null) {
+  // В браузере остаются только ID. Поручение, сумма и квитанция приходят с сервера по cookie сессии.
+  try {
+    if (purchase) sessionStorage.setItem(PURCHASE_KEY, JSON.stringify(purchase));
+    else sessionStorage.removeItem(PURCHASE_KEY);
+  } catch { /* Браузер может запретить sessionStorage, текущей покупке это не мешает. */ }
+}
 
 export default function App() {
   const [health, setHealth] = useState<Health | null | undefined>(undefined);  // undefined — ещё не знаем
   const [limits, setLimits] = useState<Limits | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [initial] = useState(savedPurchase);
+  const [busy, setBusy] = useState(initial !== null);
   const [task, setTask] = useState<Task | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [policy, setPolicy] = useState<PolicyResult[] | null>(null);
@@ -107,6 +127,37 @@ export default function App() {
     api.settings().then(setLimits).catch(() => {});
   }
   useEffect(() => { loadStatus(); }, []);
+  useEffect(() => {
+    if (!initial) return;
+    let active = true;
+    async function restore(purchase: SavedPurchase) {
+      try {
+        const t = await api.getTask(purchase.taskId);
+        const result = !purchase.orderId ? null : await api.getOrder(purchase.orderId).catch((e) => {
+          if (e instanceof ApiError && e.status === 404) return null;
+          throw e;
+        });
+        if (!active) return;
+        setTask(t);
+        setMsgs([{ id: nextId.current++, role: "user", text: t.text }, { id: nextId.current++, role: "agent", task: t }]);
+        if (result && result.order.task_id === t.task_id) {
+          setOrder(result.order); setPayment(result.payment);
+          setTab("order"); setView("panel");
+        } else {
+          rememberPurchase({ taskId: t.task_id });
+        }
+      } catch (e) {
+        if (!active) return;
+        if (e instanceof ApiError && e.status === 404) rememberPurchase(null);
+        else setMsgs([{ id: nextId.current++, role: "event", tone: "warn",
+                       text: "Не удалось восстановить покупку. Обновите страницу или начните новое поручение" }]);
+      } finally {
+        if (active) setBusy(false);
+      }
+    }
+    void restore(initial);
+    return () => { active = false; };
+  }, [initial]);
   useEffect(() => {
     if (!msgs.length && !busy) return;  // первый экран не прокручиваем: герой с лимитом должен быть виден
     if (isPhone() && view !== "chat") return;
@@ -160,6 +211,7 @@ export default function App() {
       const t = await api.task(text);
       setTask(t);
       setOrder(null); setPolicy(null); setChallenge(null); setPayment(null);
+      rememberPurchase({ taskId: t.task_id });
       push({ role: "agent", task: t });
       setTab("offers");
     } catch (e) {
@@ -175,6 +227,7 @@ export default function App() {
     try {
       const r = await api.order(task.task_id, offerId);
       setOrder(r.order); setPolicy(r.policy); setPolicyFresh(false); setChallenge(null); setPayment(null);
+      rememberPurchase({ taskId: task.task_id, orderId: r.order.order_id });
       event("ok", `Заказ на ${money(r.order.amount_kop)} оформлен. Цену агент запросил у продавца заново, счёт получателя взят из реестра банка`);
       show("order");
     } catch (e) {
