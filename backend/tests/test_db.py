@@ -32,11 +32,12 @@ def test_app_role_cannot_rewrite_audit(client, monkeypatch):
     # Стало: миграции — отдельно, под владельцем; приложению — только SELECT и INSERT в audit.
     from urllib.parse import urlsplit, urlunsplit
 
-    from app import migrate
+    from app import migrate, ratelimit
     migrate.apply(TEST_DB_URL, app_role="agentpay_app_test", app_password="app-test-password")
     u = urlsplit(TEST_DB_URL)
     app_url = urlunsplit(u._replace(netloc=f"agentpay_app_test:app-test-password@{u.hostname}:{u.port}"))
     monkeypatch.setattr(db, "MIGRATE_ON_CONNECT", False)
+    monkeypatch.setattr(ratelimit, "ENABLED", True)
     db.use(app_url)
     try:
         t = client.post("/api/tasks", json={"text": "Найди SSD Samsung 2 ТБ с гарантией и доставкой до пятницы"}).json()

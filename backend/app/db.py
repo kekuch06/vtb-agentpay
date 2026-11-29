@@ -53,6 +53,11 @@ SCHEMA_SQLITE = TABLES + [
     "CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END",
 ]
 SCHEMA_PG = TABLES + [
+    """CREATE TABLE IF NOT EXISTS rate_windows (
+        scope TEXT NOT NULL, subject TEXT NOT NULL, hits TIMESTAMPTZ[] NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL, retry_at TIMESTAMPTZ,
+        PRIMARY KEY (scope, subject))""",
+    "CREATE INDEX IF NOT EXISTS rate_windows_expiry ON rate_windows (expires_at)",
     f"CREATE TABLE IF NOT EXISTS audit (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, {AUDIT_COLUMNS})",
     "CREATE INDEX IF NOT EXISTS audit_owner ON audit (owner, task_id)",
     """CREATE OR REPLACE FUNCTION audit_append_only() RETURNS trigger LANGUAGE plpgsql AS
@@ -60,7 +65,7 @@ SCHEMA_PG = TABLES + [
     "CREATE OR REPLACE TRIGGER audit_no_update BEFORE UPDATE OR DELETE ON audit FOR EACH ROW EXECUTE FUNCTION audit_append_only()",
     "CREATE OR REPLACE TRIGGER audit_no_truncate BEFORE TRUNCATE ON audit FOR EACH STATEMENT EXECUTE FUNCTION audit_append_only()",
 ]
-ALL_TABLES = ["audit", "payments", "device_inbox", "challenges", "limit_requests", "orders", "tasks", "settings", "sandbox"]
+ALL_TABLES = ["audit", "payments", "device_inbox", "challenges", "limit_requests", "orders", "tasks", "settings", "sandbox", "rate_windows"]
 
 # AGENTPAY_DB_MIGRATE=0 — схему создаёт отдельный python -m app.migrate под владельцем, а приложение работает под
 # ролью без прав на DDL и на изменение журнала (compose). По умолчанию схема создаётся при подключении (make run, тесты).
@@ -187,6 +192,14 @@ def query(sql: str, params: tuple = ()) -> list[tuple[Any, ...]]:
 def execute(sql: str, params: tuple = ()) -> None:
     with tx() as c:
         c.execute(sql, params)
+
+
+def rate_limit_statement(sql: str, params: tuple = ()) -> tuple | None:
+    """Один атомарный оператор PostgreSQL. Ограничитель блокирует свои строки, независимо от журнала и платежей."""
+    with _lock:
+        if _depth or not is_pg():
+            raise RuntimeError("оператор ограничения частоты требует отдельного запроса к PostgreSQL")
+        return _connect().execute(sql, params).fetchone()
 
 
 def drop_all() -> None:

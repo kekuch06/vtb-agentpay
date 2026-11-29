@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 
 from . import db, keys
 
+EMPTY_HEAD = "0" * 64
+
 
 def _hash(prev: str, row: dict) -> str:
     return keys.mac("audit", prev, json.dumps(row, ensure_ascii=False, sort_keys=True))
@@ -21,7 +23,7 @@ def log(actor: str, zone: str, action: str, data: dict | None = None, task_id: s
     # Внутри транзакции операции запись фиксируется вместе с ней; блокировка записи сериализует цепочку.
     with db.tx() as c:
         last = c.execute("SELECT hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
-        prev = last[0] if last else "0" * 64
+        prev = last[0] if last else EMPTY_HEAD
         row = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "actor": actor, "zone": zone, "action": action,
@@ -61,20 +63,25 @@ def entries(owner: str, task_id: str | None = None, limit: int = 200) -> list[di
     return [{**dict(zip(cols, r)), "data": _entry_data(r[4], r[7])} for r in rows]
 
 
-def _verify(after_id: int = 0, prev: str = "0" * 64) -> dict:
+def _verify(after_id: int = 0, prev: str = EMPTY_HEAD, checkpoint: tuple[int, str] | None = None) -> dict:
     n, last = 0, after_id
+    checkpoint_seen = checkpoint is None or checkpoint == (0, EMPTY_HEAD)
     for r in db.query("SELECT id, ts, actor, zone, action, owner, task_id, order_id, data, prev_hash, hash FROM audit "
                       "WHERE id > ? ORDER BY id", (after_id,)):
         row = dict(zip(["ts", "actor", "zone", "action", "owner", "task_id", "order_id", "data"], r[1:9]))
         if r[9] != prev or _hash(prev, row) != r[10]:
             return {"ok": False, "entries": n, "broken_at": r[0]}
+        if (r[0], r[10]) == checkpoint:
+            checkpoint_seen = True
         prev, n, last = r[10], n + 1, r[0]
+    if checkpoint is not None and not checkpoint_seen:
+        return {"ok": False, "entries": n, "checkpoint_missing": checkpoint[0]}
     return {"ok": True, "entries": n, "head": prev, "last_id": last}
 
 
-def verify_chain() -> dict:
-    """Полная проверка всей цепочки: прогон метрик, тесты, служебные проверки."""
-    return _verify()
+def verify_chain(checkpoint: tuple[int, str] | None = None) -> dict:
+    """Проверяет всю цепочку и при наличии ищет в ней ранее сохранённую контрольную точку."""
+    return _verify(checkpoint=checkpoint)
 
 
 FULL_EVERY = 300.0  # секунд между полными проверками для интерфейса

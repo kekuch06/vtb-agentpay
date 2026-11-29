@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import secrets
@@ -13,6 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import audit, catalogs, keys, ratelimit, sandbox, store
@@ -45,8 +47,10 @@ async def session(request: Request, call_next):
     # Сессию открывает только изменяющий запрос. Чтение без cookie получает пустого временного клиента и cookie
     # не ставит: иначе опоздавший ответ на стартовый GET перезаписывал cookie сессии, в которой уже создано поручение.
     fresh = not valid and request.method not in ("GET", "HEAD", "OPTIONS")
-    if fresh and (wait := ratelimit.check((ratelimit.SESSIONS_IP, _ip(request)))):
-        return _too_many(wait)
+    if fresh and ratelimit.ENABLED:
+        rejected = await run_in_threadpool(_rate_rejection, (ratelimit.SESSIONS_IP, _ip(request)))
+        if rejected is not None:
+            return rejected
     if not valid:
         token = secrets.token_urlsafe(32)
     request.state.owner = hashlib.sha256(token.encode()).hexdigest()[:32]
@@ -131,8 +135,15 @@ def _ip(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
-def _too_many(wait: float) -> JSONResponse:
-    seconds = max(1, int(wait + 0.999))
+def _rate_rejection(*limits: tuple[ratelimit.Window, str]) -> JSONResponse | None:
+    try:
+        wait = ratelimit.check(*limits)
+    except ratelimit.Unavailable:
+        return JSONResponse({"detail": "проверка лимита временно недоступна, повторите через 5 с"}, status_code=503,
+                            headers={"Retry-After": "5", "Cache-Control": "no-store"})
+    if wait is None:
+        return None
+    seconds = max(1, math.ceil(wait))
     return JSONResponse({"detail": f"слишком много запросов, повторите через {seconds} с"}, status_code=429,
                         headers={"Retry-After": str(seconds), "Cache-Control": "no-store"})
 
@@ -191,8 +202,8 @@ def health():
 @app.post("/api/tasks", response_model=Task, responses={429: {"description": "слишком много поручений"}})
 def create_task(body: TaskIn, request: Request, me: str = Depends(owner)):
     # Поручение нагружает модель: лимит на сессию и на адрес, чтобы новая сессия на каждое поручение его не обходила.
-    if wait := ratelimit.check((ratelimit.TASKS, me), (ratelimit.TASKS_IP, _ip(request))):
-        return _too_many(wait)
+    if rejected := _rate_rejection((ratelimit.TASKS, me), (ratelimit.TASKS_IP, _ip(request))):
+        return rejected
     t = orchestrator.run(body.text, today(), owner=me)
     store.save_task(me, t)
     return t
