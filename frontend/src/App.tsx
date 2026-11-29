@@ -57,6 +57,9 @@ const ACTION_RU: Record<string, string> = {
   "confirmation.rejected": "Подтверждение отклонено",
   "confirmation.approved": "Клиент подтвердил оплату",
   "policy.blocked_at_payment": "Платёж остановлен перед списанием",
+  "merchant.accepted": "Заказ принят тестовым продавцом",
+  "merchant.fulfilled": "Исполнение подтверждено продавцом",
+  "merchant.returned": "Полный возврат по отчёту продавца",
   "payment.succeeded": "Платёж проведён в sandbox",
   "settings.changed": "Лимит изменён",
   "sandbox.price_spike": "Sandbox: рост цены",
@@ -310,6 +313,10 @@ export default function App() {
   async function runScenario(name: string) {
     try {
       const r = await api.scenario(name, { offer_id: order?.offer_id ?? task?.recommended_offer_id ?? undefined, order_id: order?.order_id });
+      if (order && name.startsWith("merchant_")) {
+        const updated = await api.getOrder(order.order_id);
+        setOrder(current => current?.order_id === updated.order.order_id ? updated.order : current);
+      }
       event("warn", `Sandbox: ${r.message}`);
     } catch (e) {
       event("bad", errorText(e));
@@ -682,10 +689,12 @@ function OfferCard({ o, best, onOrder, busy }: { o: CheckedOffer; best: boolean;
           {!o.passed && !suspicious && <span className="tag muted">Не подходит</span>}
           <h3>{f.title}</h3>
           <small>{f.merchant_name}, арт. {f.sku}</small>
+          {f.feed_as_of && <small>Выгрузка от {new Date(f.feed_as_of).toLocaleString("ru-RU")}</small>}
         </div>
         <div className="price">
           <b>{money(f.total_kop)}</b>
           <small>{f.delivery_kop ? `доставка ${money(f.delivery_kop)}` : "доставка бесплатно"}</small>
+          {f.promotion && <small>Скидка продавца {money(f.promotion.discount_kop)}</small>}
         </div>
       </div>
       {firstFail && <p className="why"><Icon name={suspicious ? "alert" : "cross"} size={18} />{firstFail.name}: {firstFail.detail}</p>}
@@ -748,6 +757,18 @@ function OrderView({ order, policy, fresh, payment, onCheckout, busy, onOpenConf
         <div className="row"><span>Товар</span><b>{order.title}</b></div>
         <div className="row"><span>Продавец</span><b>{order.merchant_name}</b></div>
         <div className="row"><span>Счёт получателя</span><b className="num">{account(order.payee_account)}</b></div>
+        {order.quote && <>
+          <div className="row"><span>Цена товара</span><b>{money(order.quote.goods_kop)}</b></div>
+          {order.quote.promotion && <div className="row"><span>Скидка продавца учтена в цене</span><b>{money(order.quote.promotion.discount_kop)}</b></div>}
+          <div className="row"><span>Доставка</span><b>{money(order.quote.delivery_kop)}</b></div>
+          <div className="row"><span>Комиссия покупателя</span><b>{money(0)}</b></div>
+        </>}
+        {order.merchant_receipt && <>
+          <div className="row"><span>Номер у тестового продавца</span><b>{order.merchant_receipt.reference}</b></div>
+          <div className="row"><span>Статус у продавца</span><b>{{
+            accepted: "Заказ принят", fulfilled: "Заказ исполнен", returned: "Продавец подтвердил полный возврат",
+          }[order.merchant_receipt.status]}</b></div>
+        </>}
         <div className="row big"><span>Сумма</span><b>{money(order.amount_kop)}</b></div>
       </div>
       <div className="order-actions">
@@ -1029,6 +1050,14 @@ function SandboxView({ order, task, limits, onLimit, onScenario }: {
           <Icon name="refresh" size={28} className="tile-icon" />
         </button>
       </div>
+      {order?.merchant_receipt && <section className="settlement" aria-label="Расчёты с продавцом">
+        <h3>Расчёты с тестовым продавцом</h3>
+        <p>Вознаграждение ВТБ по этому заказу <b>{money(order.merchant_receipt.bank_revenue_kop)}</b></p>
+        <p className="note">Демо-договор предусматривает {(order.quote?.fee_bps ?? 0) / 100}% от цены товара после отчёта об исполнении.</p>
+        {order.merchant_receipt.status === "accepted" && <button className="secondary" onClick={() => onScenario("merchant_fulfilled")}>Подтвердить исполнение</button>}
+        {order.merchant_receipt.status !== "returned" && <button className="secondary" onClick={() => onScenario("merchant_returned")}>Учесть полный возврат</button>}
+        {order.merchant_receipt.status === "returned" && <p className="note">Полный возврат учтён.</p>}
+      </section>}
       <div className="limit">
         <label htmlFor="limit-select">Лимит на одну покупку</label>
         <select id="limit-select" value={limits?.per_operation_limit_rub ?? 30000} onChange={(e) => onLimit(Number(e.target.value))} disabled={!limits}>

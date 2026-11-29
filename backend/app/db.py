@@ -20,6 +20,8 @@ DEFAULT = Path(__file__).resolve().parent.parent / "data" / "agentpay.sqlite3"
 LOCK_KEY = 0x41474E54  # ключ advisory-блокировки записи в PostgreSQL
 
 TABLES = [
+    """CREATE TABLE IF NOT EXISTS partner_feeds (
+        merchant TEXT PRIMARY KEY, as_of TEXT NOT NULL, skus TEXT NOT NULL)""",
     # owner — клиент (хеш сессии): объекты другого клиента для API не существуют.
     """CREATE TABLE IF NOT EXISTS tasks (
         task_id TEXT PRIMARY KEY, owner TEXT NOT NULL, created_at TEXT NOT NULL, doc TEXT NOT NULL)""",
@@ -65,7 +67,7 @@ SCHEMA_PG = TABLES + [
     "CREATE OR REPLACE TRIGGER audit_no_update BEFORE UPDATE OR DELETE ON audit FOR EACH ROW EXECUTE FUNCTION audit_append_only()",
     "CREATE OR REPLACE TRIGGER audit_no_truncate BEFORE TRUNCATE ON audit FOR EACH STATEMENT EXECUTE FUNCTION audit_append_only()",
 ]
-ALL_TABLES = ["audit", "payments", "device_inbox", "challenges", "limit_requests", "orders", "tasks", "settings", "sandbox", "rate_windows"]
+ALL_TABLES = ["audit", "payments", "device_inbox", "challenges", "limit_requests", "orders", "tasks", "settings", "sandbox", "rate_windows", "partner_feeds"]
 
 # AGENTPAY_DB_MIGRATE=0 — схему создаёт отдельный python -m app.migrate под владельцем, а приложение работает под
 # ролью без прав на DDL и на изменение журнала (compose). По умолчанию схема создаётся при подключении (make run, тесты).

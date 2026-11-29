@@ -16,7 +16,7 @@ import sys
 
 from . import db
 
-APP_TABLES = [t for t in db.ALL_TABLES if t != "audit"]
+APP_TABLES = [t for t in db.ALL_TABLES if t not in ("audit", "partner_feeds")]
 
 
 def apply(url: str, app_role: str | None = None, app_password: str | None = None) -> None:
@@ -52,6 +52,7 @@ def _app_role(conn: db._Conn, role: str, password: str | None) -> None:
     conn.raw.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(r))
     conn.raw.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON {} TO {}").format(
         sql.SQL(", ").join(map(sql.Identifier, APP_TABLES)), r))
+    conn.raw.execute(sql.SQL("GRANT SELECT ON partner_feeds TO {}").format(r))
     conn.raw.execute(sql.SQL("GRANT SELECT, INSERT ON audit TO {}").format(r))  # журнал — только добавление
     conn.raw.execute(sql.SQL("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO {}").format(r))
 

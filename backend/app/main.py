@@ -179,7 +179,7 @@ class ConfirmIn(BaseModel):
 
 
 class ScenarioIn(BaseModel):
-    name: Literal["price_spike", "out_of_stock", "payee_swap", "code_expired", "reset"]
+    name: Literal["price_spike", "out_of_stock", "payee_swap", "code_expired", "reset", "merchant_fulfilled", "merchant_returned"]
     offer_id: Id | None = None
     order_id: Id | None = None
 
@@ -308,7 +308,7 @@ def confirm_settings(body: LimitConfirmIn, me: str = Depends(owner)):
 
 @app.get("/api/catalogs")
 def get_catalogs(me: str = Depends(owner)):
-    return {m: [o.model_dump(mode="json") for o in catalogs.search(m, today(), me)] for m in catalogs.ADAPTERS}
+    return {m: [o.model_dump(mode="json") for o in catalogs.discover(m, today(), me)[0]] for m in catalogs.ADAPTERS}
 
 
 @app.post("/api/sandbox/scenario")

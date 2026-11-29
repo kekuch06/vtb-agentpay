@@ -389,3 +389,19 @@ test("слишком много поручений: сообщение гово�
   await composer(page).press("Enter");
   await expect(events(page).last()).toContainText("Слишком много запросов, повторите через 12 с");
 });
+
+test("заказ внутри приложения и расчёт комиссии по отчёту продавца", async ({ page }) => {
+  await sendTask(page, MAIN);
+  await pay(page);
+  await expect(page.getByText("Комиссия покупателя")).toBeVisible();
+  await expect(page.getByText("Номер у тестового продавца")).toBeVisible();
+  await openTab(page, "Sandbox");
+  const settlement = page.getByRole("region", { name: "Расчёты с продавцом" });
+  await settlement.getByRole("button", { name: "Подтвердить исполнение" }).click();
+  await expect(settlement).toContainText(/295,80\s*₽/);
+  await settlement.getByRole("button", { name: "Учесть полный возврат" }).click();
+  await expect(settlement).toContainText("Полный возврат учтён");
+  await expect(settlement.locator("b")).toHaveText(/0\s*₽/);
+  await openTab(page, "Заказ");
+  await expect(page.getByText("Продавец подтвердил полный возврат")).toBeVisible();
+});
