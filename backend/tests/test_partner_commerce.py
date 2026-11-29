@@ -108,3 +108,46 @@ def test_order_created_before_partner_contract_still_pays(client):
         "challenge_id": challenge["challenge_id"], "code": code_for(client, challenge),
     }).json()
     assert result["order"]["status"] == "paid" and result["order"]["merchant_receipt"] is None
+
+
+def test_seller_promotion_rechecked_and_commission_uses_net_goods(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTPAY_MERCHANT_CATALOG_DIR", str(tmp_path))
+    now = datetime.now(timezone.utc)
+    promo = {"code": "VTB300", "discount_kop": 30000, "expires_at": (now + timedelta(hours=2)).isoformat()}
+    source = {"merchant_id": "techmart", "as_of": now.isoformat(), "items": [
+        {**catalogs._RAW["techmart"]["items"][1], "promotion": promo},
+    ]}
+    catalog = tmp_path / "techmart.json"
+    catalog.write_text(json.dumps(source))
+    task = client.post("/api/tasks", json={"text": "SSD Samsung 2 ТБ"}).json()
+    assert task["recommended_offer_id"] == "techmart:TM-1002"
+    assert task["offers"][0]["offer"]["total_kop"] == 1468000
+    args = {"task_id": task["task_id"], "offer_id": task["recommended_offer_id"]}
+    order = client.post("/api/orders", json=args).json()["order"]
+    assert order["quote"]["promotion"]["code"] == "VTB300"
+    path = f"/api/orders/{order['order_id']}"
+    challenge = client.post(path + "/checkout").json()["challenge"]
+    code = code_for(client, challenge)
+
+    # При замене акции на предложение с той же суммой требуется повторное согласие.
+    promo["code"] = "NEW300"
+    catalog.write_text(json.dumps(source))
+    confirm = client.post(path + "/confirm", json={"challenge_id": challenge["challenge_id"], "code": code})
+    assert confirm.status_code == 409
+    assert client.post("/api/orders", json=args).status_code == 409
+
+    fresh = client.post("/api/tasks", json={"text": "SSD Samsung 2 ТБ"}).json()
+    paid = client.post("/api/orders", json={**args, "task_id": fresh["task_id"]}).json()["order"]
+    path = f"/api/orders/{paid['order_id']}"
+    challenge = client.post(path + "/checkout").json()["challenge"]
+    result = client.post(path + "/confirm", json={
+        "challenge_id": challenge["challenge_id"], "code": code_for(client, challenge),
+    }).json()
+    assert result["payment"]["amount_kop"] == 1468000
+    client.post("/api/sandbox/scenario", json={"order_id": paid["order_id"], "name": "merchant_fulfilled"})
+    assert client.get(path).json()["order"]["merchant_receipt"]["bank_revenue_kop"] == 28380
+
+    promo["expires_at"] = (now - timedelta(minutes=1)).isoformat()
+    catalog.write_text(json.dumps(source))
+    expired = client.get("/api/catalogs").json()["techmart"][0]
+    assert expired["total_kop"] == 1498000 and expired["promotion"] is None

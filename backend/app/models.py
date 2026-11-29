@@ -22,6 +22,13 @@ class Constraints(BaseModel):
     keywords: list[str] = Field(default_factory=list, max_length=8)
 
 
+class Promotion(BaseModel):
+    """Действующая скидка продавца на конкретный товар в AgentPay."""
+    code: str = Field(pattern=r"^[A-Z0-9_-]{1,32}$")
+    discount_kop: int = Field(gt=0, strict=True)
+    expires_at: datetime
+
+
 class Offer(BaseModel):
     """Нормализованное предложение продавца. Поля description/title — недоверенный текст.
 
@@ -47,6 +54,7 @@ class Offer(BaseModel):
     in_stock: bool
     description: str = Field(default="", max_length=4000)
     feed_as_of: datetime | None = None
+    promotion: Promotion | None = None
 
     @model_validator(mode="after")
     def _total_is_price_plus_delivery(self) -> "Offer":
@@ -92,6 +100,7 @@ class MerchantQuote(BaseModel):
     goods_kop: int = Field(gt=0)
     delivery_kop: int = Field(ge=0)
     fee_bps: int = Field(ge=0, le=10_000)
+    promotion: Promotion | None = None
 
     @property
     def fee_kop(self) -> int:

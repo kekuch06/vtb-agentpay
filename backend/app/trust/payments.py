@@ -111,7 +111,11 @@ def order_hash(o: Order) -> str:
     fields = (o.order_id, o.task_id, o.offer_id, o.merchant_id, o.payee_account, o.sku, str(o.amount_kop))
     if o.quote is None:  # заказы до появления условий договора
         return keys.mac("order", *fields)
-    return keys.mac("order-quote-v1", *fields, str(o.quote.goods_kop), str(o.quote.delivery_kop), str(o.quote.fee_bps))
+    quote = (str(o.quote.goods_kop), str(o.quote.delivery_kop), str(o.quote.fee_bps))
+    promo = o.quote.promotion
+    if promo is None:
+        return keys.mac("order-quote-v1", *fields, *quote)
+    return keys.mac("order-quote-v2", *fields, *quote, promo.code, str(promo.discount_kop), promo.expires_at.isoformat())
 
 
 def create_order(owner: str, task: Task, offer_id: str, today: date) -> Order:
@@ -127,7 +131,8 @@ def create_order(owner: str, task: Task, offer_id: str, today: date) -> Order:
     fresh = catalogs.fetch_offer(offer_id, today, owner)
     if fresh is None:
         raise ValueError("продавец больше не предлагает этот товар")
-    if (fresh.price_kop, fresh.delivery_kop) != (checked.offer.price_kop, checked.offer.delivery_kop):
+    shown = checked.offer
+    if (fresh.price_kop, fresh.delivery_kop, fresh.promotion) != (shown.price_kop, shown.delivery_kop, shown.promotion):
         raise ValueError("цена предложения изменилась, повторите поручение, чтобы увидеть актуальные условия")
     if not check_offer(fresh, task.constraints).passed:
         raise ValueError("условия продавца изменились, повторите поручение")
@@ -137,7 +142,8 @@ def create_order(owner: str, task: Task, offer_id: str, today: date) -> Order:
         merchant_id=fresh.merchant_id, merchant_name=merchant["name"], payee_account=merchant["payee_account"],
         sku=fresh.sku, title=fresh.title, amount_kop=fresh.total_kop, status="draft",
         created_at=now, expires_at=now + ORDER_TTL, order_hash="",
-        quote=MerchantQuote(goods_kop=fresh.price_kop, delivery_kop=fresh.delivery_kop, fee_bps=merchant["sandbox_fee_bps"]),
+        quote=MerchantQuote(goods_kop=fresh.price_kop, delivery_kop=fresh.delivery_kop,
+                            fee_bps=merchant["sandbox_fee_bps"], promotion=fresh.promotion),
     )
     o.order_hash = order_hash(o)
     with db.tx():
@@ -165,11 +171,13 @@ def evaluate(owner: str, o: Order, task: Task, today: date) -> list[PolicyResult
                           detail="получатель совпадает с реестром" if payee_ok
                           else f"получатель {o.payee_account} не совпадает с реестром продавца"))
     price_ok = fresh is not None and fresh.total_kop == o.amount_kop and (
-        o.quote is None or (fresh.price_kop, fresh.delivery_kop) == (o.quote.goods_kop, o.quote.delivery_kop)
+        o.quote is None or (fresh.price_kop, fresh.delivery_kop, fresh.promotion) == (
+            o.quote.goods_kop, o.quote.delivery_kop, o.quote.promotion
+        )
     )
     r.append(PolicyResult(rule="price_recheck", passed=price_ok,
                           detail="цена у продавца не изменилась" if price_ok
-                          else "изменились цена товара или стоимость доставки, обновите подбор"))
+                          else "изменились цена, скидка или доставка, обновите подбор"))
     stock_ok = fresh is not None and fresh.in_stock
     r.append(PolicyResult(rule="stock_recheck", passed=stock_ok, detail="товар в наличии" if stock_ok else "товара нет в наличии"))
     # Условия поручения проверяются заново по актуальной карточке: продавец мог снять гарантию, сдвинуть доставку

@@ -694,6 +694,7 @@ function OfferCard({ o, best, onOrder, busy }: { o: CheckedOffer; best: boolean;
         <div className="price">
           <b>{money(f.total_kop)}</b>
           <small>{f.delivery_kop ? `доставка ${money(f.delivery_kop)}` : "доставка бесплатно"}</small>
+          {f.promotion && <small>Скидка продавца {money(f.promotion.discount_kop)}</small>}
         </div>
       </div>
       {firstFail && <p className="why"><Icon name={suspicious ? "alert" : "cross"} size={18} />{firstFail.name}: {firstFail.detail}</p>}
@@ -758,6 +759,7 @@ function OrderView({ order, policy, fresh, payment, onCheckout, busy, onOpenConf
         <div className="row"><span>Счёт получателя</span><b className="num">{account(order.payee_account)}</b></div>
         {order.quote && <>
           <div className="row"><span>Цена товара</span><b>{money(order.quote.goods_kop)}</b></div>
+          {order.quote.promotion && <div className="row"><span>Скидка продавца учтена в цене</span><b>{money(order.quote.promotion.discount_kop)}</b></div>}
           <div className="row"><span>Доставка</span><b>{money(order.quote.delivery_kop)}</b></div>
           <div className="row"><span>Комиссия покупателя</span><b>{money(0)}</b></div>
         </>}

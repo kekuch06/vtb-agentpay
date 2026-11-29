@@ -13,7 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from .. import partner_feed, store
-from ..models import Offer
+from ..models import Offer, Promotion
 
 DIR = Path(__file__).parent
 
@@ -170,14 +170,32 @@ def _items(merchant_id: str, owner: str | None) -> object:
     return raw
 
 
+def _apply_promotion(offer: Offer, data: object, now: datetime) -> None:
+    if not isinstance(data, dict):
+        return
+    try:
+        promo = Promotion.model_validate(data)
+    except ValueError:
+        return
+    if promo.expires_at.utcoffset() is None or promo.expires_at <= now or promo.discount_kop >= offer.price_kop:
+        return
+    offer.price_kop -= promo.discount_kop
+    offer.total_kop -= promo.discount_kop
+    offer.promotion = promo
+
+
 def scan(merchant_id: str, today: date, owner: str | None = None) -> tuple[list[Offer], int]:
     """Карточки продавца, приведённые к Offer, и число отброшенных. Карточка с другой схемой или недопустимыми
     значениями (цена ≤ 0, отрицательный срок, строка вместо числа) не попадает в выдачу и не роняет поиск."""
     raw = _items(merchant_id, owner)
     offers, broken = [], 0
+    now = datetime.now(timezone.utc)
     for it in raw if isinstance(raw, list) else []:
         try:
-            offers.append(ADAPTERS[merchant_id](it, today))
+            offer = ADAPTERS[merchant_id](it, today)
+            # Промо принимаем только из структурированного поля системы продавца.
+            _apply_promotion(offer, it.get("promotion"), now)
+            offers.append(offer)
         except (KeyError, TypeError, ValueError, OverflowError, AttributeError):  # ValidationError — подкласс ValueError
             broken += 1
     return offers, broken
