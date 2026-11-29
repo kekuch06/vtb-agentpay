@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from app import audit, store
+from app import audit, db, store
 from app.trust import payments
 from conftest import code_for, drop_audit_guard, owner_of, raw_db
 
@@ -16,6 +16,30 @@ def _paid(client):
     o = client.post("/api/orders", json={"task_id": t["task_id"], "offer_id": t["recommended_offer_id"]}).json()["order"]
     ch = client.post(f"/api/orders/{o['order_id']}/checkout").json()["challenge"]
     assert client.post(f"/api/orders/{o['order_id']}/confirm", json={"challenge_id": ch["challenge_id"], "code": code_for(client, ch)}).status_code == 200
+
+
+def test_task_audit_records_only_parser_and_category(client):
+    text = f"{MAIN}; контакт для доставки test@example.invalid"
+    task = client.post("/api/tasks", json={"text": text}).json()
+    assert client.get(f"/api/tasks/{task['task_id']}").json()["text"] == text
+    rows = db.query("SELECT action, data FROM audit WHERE task_id = ?", (task["task_id"],))
+    by_action = {action: json.loads(data) for action, data in rows}
+    assert by_action["task.created"] == {}
+    assert by_action["constraints.extracted"] == {"parser": "rules", "category": "ssd"}
+
+
+def test_legacy_task_audit_payload_is_hidden_without_rewriting_chain(client):
+    me = owner_of(client)
+    task_id = "task_1234567890"
+    audit.log("user", "user", "task.created", {"text": "test@example.invalid"}, task_id=task_id, owner=me)
+    audit.log("agent", "untrusted", "constraints.extracted",
+              {"parser": "rules", "constraints": {"category": "ssd", "keywords": ["test@example.invalid"]}},
+              task_id=task_id, owner=me)
+    before = audit.verify_chain()
+    response = client.get(f"/api/audit?task_id={task_id}").json()
+    assert response["chain"] == {"ok": True}
+    assert [row["data"] for row in response["entries"]] == [{}, {"parser": "rules", "category": "ssd"}]
+    assert audit.verify_chain() == before
 
 
 def test_rewritten_chain_without_key_is_detected(client):

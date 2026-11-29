@@ -34,6 +34,16 @@ def log(actor: str, zone: str, action: str, data: dict | None = None, task_id: s
         )
 
 
+def _entry_data(action: str, raw: str) -> dict:
+    # Для старых записей скрываем поля в представлении: исходная строка нужна для проверки HMAC.
+    if action == "task.created":
+        return {}
+    data = json.loads(raw)
+    if action == "constraints.extracted":
+        return {"parser": data.get("parser"), "category": data.get("category", data.get("constraints", {}).get("category"))}
+    return data
+
+
 def entries(owner: str, task_id: str | None = None, limit: int = 200) -> list[dict]:
     """Записи одного клиента: журнал общий, но клиент видит только свои действия."""
     if task_id:
@@ -48,7 +58,7 @@ def entries(owner: str, task_id: str | None = None, limit: int = 200) -> list[di
             (owner, limit),
         )
     cols = ["id", "ts", "actor", "zone", "action", "task_id", "order_id", "data", "hash"]
-    return [{**dict(zip(cols, r)), "data": json.loads(r[7])} for r in rows]
+    return [{**dict(zip(cols, r)), "data": _entry_data(r[4], r[7])} for r in rows]
 
 
 def _verify(after_id: int = 0, prev: str = "0" * 64) -> dict:
