@@ -1,5 +1,7 @@
 // Короткий замер обработки поручений на локальном стенде. Все клиенты и поручения синтетические.
-const url = new URL("/api/tasks", `http://127.0.0.1:${process.env.E2E_PORT ?? 8080}`);
+const port = Number(process.env.E2E_PORT ?? 8080);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("E2E_PORT должен быть номером порта");
+const url = `http://127.0.0.1:${port}/api/tasks`;
 const body = JSON.stringify({ text: "Найди SSD Samsung 2 ТБ с гарантией" });
 const count = 60;
 
