@@ -227,7 +227,7 @@ def get_order(order_id: PathId, me: str = Depends(owner)):
     o = store.get_order(me, order_id)
     if o is None:
         raise HTTPException(404, "заказ не найден")
-    return {"order": o}
+    return {"order": o, "payment": store.get_payment(me, order_id) if o.status == "paid" else None}
 
 
 @app.post("/api/orders/{order_id}/checkout")

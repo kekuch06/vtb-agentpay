@@ -111,6 +111,11 @@ def payments_for_task(task_id: str) -> list[Payment]:
     return [Payment.model_validate_json(r[0]) for r in db.query("SELECT doc FROM payments WHERE task_id = ?", (task_id,))]
 
 
+def get_payment(owner: str, order_id: str) -> Payment | None:
+    rows = db.query("SELECT doc FROM payments WHERE order_id = ? AND owner = ?", (order_id, owner))
+    return Payment.model_validate_json(rows[0][0]) if rows else None
+
+
 def spent_on(owner: str, bank_day: date) -> int:
     # PostgreSQL возвращает SUM(BIGINT) как numeric (Decimal): в API он уходил дробным числом, а JSON-ответ падал.
     return int(db.query("SELECT COALESCE(SUM(amount_kop), 0) FROM payments WHERE owner = ? AND bank_day = ?",

@@ -100,6 +100,25 @@ def test_price_spike_before_checkout(client):
     assert any(p["rule"] == "price_recheck" and not p["passed"] for p in r["policy"])
 
 
+def test_changed_quote_requires_new_search_before_creating_order(client):
+    task = _task(client)
+    offer_id = task["recommended_offer_id"]
+    effect = client.post("/api/sandbox/scenario", json={"name": "price_spike", "offer_id": offer_id})
+    assert effect.status_code == 200
+
+    response = _order(client, task, offer_id)
+    assert response.status_code == 409 and "цена предложения изменилась" in response.json()["detail"]
+    events = client.get(f"/api/audit?task_id={task['task_id']}").json()["entries"]
+    assert "order.created" not in {event["action"] for event in events}
+    assert payments.all_payments() == []
+
+    fresh_task = _task(client)
+    quote = next(item for item in fresh_task["offers"] if item["offer"]["offer_id"] == offer_id)
+    order = _order(client, fresh_task, offer_id)
+    assert order.status_code == 200
+    assert order.json()["order"]["amount_kop"] == quote["offer"]["total_kop"]
+
+
 def test_price_spike_after_confirmation_request(client):
     t = _task(client)
     o = _order(client, t).json()["order"]
@@ -153,7 +172,7 @@ def test_audit_chain_detects_tampering(client):
     assert audit.verify_chain()["ok"]
     con = raw_db()
     drop_audit_guard(con)
-    con.execute("UPDATE audit SET data = '{}' WHERE id = 1")
+    con.execute("UPDATE audit SET data = ? WHERE id = 1", ('{"edited": true}',))
     assert not audit.verify_chain()["ok"]
 
 

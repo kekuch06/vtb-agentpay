@@ -67,6 +67,8 @@ def _kop(rub) -> int:
     if isinstance(rub, bool) or not isinstance(rub, (int, float)):
         raise TypeError(f"цена должна быть числом: {rub!r}")
     kop = Decimal(str(rub)) * 100
+    if not kop.is_finite():
+        raise ValueError("цена должна быть конечным числом")
     if kop != kop.to_integral_value():
         raise ValueError(f"цена с долей копейки: {rub!r}")
     return int(kop)

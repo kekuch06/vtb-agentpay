@@ -63,12 +63,14 @@ def run(text: str, today: date | None = None, owner: str | None = None) -> Task:
     today = today or date.today()
     task_id = "task_" + uuid.uuid4().hex[:10]
     trace: list[TraceStep] = []
-    audit.log("user", "user", "task.created", {"text": text}, task_id=task_id, owner=owner)
+    # В журнале достаточно события и ID: в свободном тексте поручения могут быть контакты и адрес.
+    audit.log("user", "user", "task.created", task_id=task_id, owner=owner)
 
     t0 = time.perf_counter()
     constraints, parser, note = extract_constraints(text, today)
     trace.append(TraceStep(step="Разбор поручения", zone="untrusted", detail=f"{describe(constraints)} · {note}", ms=_ms(t0)))
-    audit.log("agent", "untrusted", "constraints.extracted", {"parser": parser, "constraints": constraints.model_dump(mode="json")}, task_id=task_id, owner=owner)
+    audit.log("agent", "untrusted", "constraints.extracted",
+              {"parser": parser, "category": constraints.category}, task_id=task_id, owner=owner)
 
     # Товар не назван — ни категории, ни бренда, ни модели: «любой товар» не подставляется. Иначе на «видеокарту RTX»
     # или «что-нибудь до 10 тысяч» агент рекомендовал самый дешёвый товар каталога, например SSD.

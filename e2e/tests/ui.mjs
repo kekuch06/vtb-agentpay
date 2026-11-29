@@ -90,6 +90,8 @@ export async function sandbox(page, title) {
 // axe-core: ноль нарушений уровня serious и critical (WCAG 2.1 A/AA).
 export async function expectAccessible(page, label) {
   // Контраст считается по итоговому кадру: ждём конца анимаций появления (бесконечные — индикатор набора — не ждём).
+  // Два кадра перед проверкой: анимации только что вставленных элементов должны успеть зарегистрироваться.
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   await page.waitForFunction(() => document.getAnimations().every(
     (a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

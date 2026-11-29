@@ -58,6 +58,27 @@ test("неверный код трижды: заказ отклонён, пра�
   await expect(page.locator(".audit")).not.toContainText("payment.succeeded");
 });
 
+test("после перезагрузки заказ и квитанция восстанавливаются без повторной оплаты", async ({ page }) => {
+  await sendTask(page, MAIN);
+  await orderRecommended(page);
+  const amount = await orderAmount(page).innerText();
+  await checkout(page);
+  await expect(dialog(page)).toBeVisible();
+
+  await page.reload();
+  await expect(orderStatus(page)).toHaveText("Ждёт подтверждения");
+  await expect(orderAmount(page)).toHaveText(amount);
+  await expect(dialog(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Запросить новый код" }).click();
+  await enterCode(page, await codeFromDevice(page));
+  await expect(page.locator(".receipt")).toBeVisible();
+  const receipt = await page.locator(".receipt small").innerText();
+
+  await page.reload();
+  await expect(page.locator(".receipt small")).toHaveText(receipt);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
 test("sandbox: рост цены после заказа — Policy Engine отклоняет до запроса кода", async ({ page }) => {
   await sendTask(page, MAIN);
   await orderRecommended(page);
@@ -195,6 +216,7 @@ test("доступность: axe без serious и critical на всех эк�
   await orderRecommended(page);
   await expectAccessible(page, "заказ");
   await checkout(page);
+  await expect(dialog(page)).toBeVisible();  // окно появляется после ответа сервера — проверяем его, а не момент до него
   await expectAccessible(page, "окно подтверждения");
   await page.keyboard.press("Escape");
   await openTab(page, "Журнал");
@@ -211,6 +233,7 @@ test("тёмная тема: axe без serious и critical", async ({ page }) =
   await expectAccessible(page, "ответ агента, тёмная тема");
   await orderRecommended(page);
   await checkout(page);
+  await expect(dialog(page)).toBeVisible();  // окно появляется после ответа сервера — проверяем его, а не момент до него
   await expectAccessible(page, "окно подтверждения, тёмная тема");
   await page.keyboard.press("Escape");
   await openTab(page, "Sandbox");

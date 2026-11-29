@@ -58,9 +58,10 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
   task: (text: string) => req<Task>("POST", "/api/tasks", { text }),
+  getTask: (id: string) => req<Task>("GET", `/api/tasks/${encodeURIComponent(id)}`),
   order: (task_id: string, offer_id: string) =>
     req<{ order: Order; policy: PolicyResult[] }>("POST", "/api/orders", { task_id, offer_id }),
-  getOrder: (id: string) => req<{ order: Order }>("GET", `/api/orders/${encodeURIComponent(id)}`),
+  getOrder: (id: string) => req<{ order: Order; payment: Payment | null }>("GET", `/api/orders/${encodeURIComponent(id)}`),
   checkout: (id: string) =>
     req<{ order: Order; policy: PolicyResult[]; challenge: Challenge | null }>("POST", `/api/orders/${encodeURIComponent(id)}/checkout`),
   confirm: (id: string, challenge_id: string, code: string) =>
